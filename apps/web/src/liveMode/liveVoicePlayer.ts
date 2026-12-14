@@ -9,6 +9,11 @@ export function createLiveVoicePlayer(onPlaying: (playing: boolean) => void) {
     sampleRate: LIVE_VOICE_OUTPUT_SAMPLE_RATE,
     latencyHint: "interactive",
   });
+  // Everything played passes through here, which is where the loudness shown on screen is read.
+  const meter = context.createAnalyser();
+  meter.fftSize = 512;
+  meter.connect(context.destination);
+  const recent = new Float32Array(meter.fftSize);
   const scheduled = new Set<AudioBufferSourceNode>();
   let nextAt = 0;
   let playing = false;
@@ -27,6 +32,14 @@ export function createLiveVoicePlayer(onPlaying: (playing: boolean) => void) {
 
   return {
     resume: () => context.resume(),
+    /** How loud the speaker is right now, as the root mean square of the last few milliseconds. */
+    loudness() {
+      if (!playing) return 0;
+      meter.getFloatTimeDomainData(recent);
+      let sum = 0;
+      for (const sample of recent) sum += sample * sample;
+      return Math.sqrt(sum / recent.length);
+    },
     /** 16-bit little-endian mono PCM. */
     enqueue(pcm: ArrayBuffer) {
       const samples = new Int16Array(pcm, 0, pcm.byteLength >> 1);
@@ -37,7 +50,7 @@ export function createLiveVoicePlayer(onPlaying: (playing: boolean) => void) {
         channel[index] = samples[index]! / 32_768;
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.connect(context.destination);
+      source.connect(meter);
       // A short lead absorbs network jitter at the start of a sentence.
       const startAt = Math.max(context.currentTime + 0.05, nextAt);
       nextAt = startAt + buffer.duration;

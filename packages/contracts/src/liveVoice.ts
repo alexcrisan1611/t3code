@@ -16,6 +16,20 @@ export const LIVE_VOICE_MAX_COMMAND_BYTES = 64 * 1024;
 
 const Title = Schema.String.check(Schema.isMaxLength(300));
 
+/** The voices the agent can speak in, by the model's names for them. The first is the default. */
+export const LIVE_VOICE_VOICES = [
+  "Zephyr",
+  "Puck",
+  "Charon",
+  "Kore",
+  "Aoede",
+  "Algenib",
+  "Achernar",
+  "Sulafat",
+] as const;
+export const LiveVoiceVoice = Schema.Literals(LIVE_VOICE_VOICES);
+export type LiveVoiceVoice = typeof LiveVoiceVoice.Type;
+
 /** A thread as the live queue shows it. `working` and `idle` are threads outside the queue. */
 export const LiveVoiceThread = Schema.Struct({
   threadId: ThreadId,
@@ -50,6 +64,7 @@ export const LiveVoiceCommand = Schema.Union([
     screen: LiveVoiceScreen,
     /** The interface language, spoken until the user is heard in another. */
     locale: Schema.String.check(Schema.isMaxLength(35)),
+    voice: Schema.optional(LiveVoiceVoice),
   }),
   Schema.Struct({
     type: Schema.Literal("screen"),
@@ -61,6 +76,8 @@ export const LiveVoiceCommand = Schema.Union([
     cause: Schema.Literals(["navigated", "released", "queue"]),
   }),
   Schema.Struct({ type: Schema.Literal("mute"), muted: Schema.Boolean }),
+  /** Speak in another voice from now on. The agent starts its conversation over to do so. */
+  Schema.Struct({ type: Schema.Literal("voice"), voice: LiveVoiceVoice }),
   /** The answer to a `do` event: whether the screen moved, and what it shows now. */
   Schema.Struct({
     type: Schema.Literal("done"),

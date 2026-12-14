@@ -1,7 +1,7 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { liveQueueAfter, type LiveQueueReason } from "@t3tools/client-runtime/state/live-queue";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { LIVE_VOICE_VOICES, type LiveVoiceVoice, type ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import {
   ArrowRightIcon,
@@ -10,12 +10,23 @@ import {
   MicIcon,
   MicOffIcon,
   RadioIcon,
+  SpeechIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "../components/ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "../components/ui/menu";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { cn } from "../lib/utils";
@@ -32,6 +43,7 @@ import {
 import { useLiveQueue } from "./liveModeState";
 import { LIVE_MODE_COUNTDOWN_MS, useLiveModeStore } from "./liveModeStore";
 import {
+  chooseLiveVoice,
   liveVoiceOn,
   reportLiveVoiceScreen,
   startLiveVoice,
@@ -171,6 +183,60 @@ const VOICE_DOT: Record<LiveVoicePhase, string> = {
   speaking: "bg-primary ring-2 ring-primary/30",
 };
 
+/** Lets the user pick the voice the agent speaks in. The names are the voice model's own. */
+function VoiceMenu() {
+  const gt = useGT();
+  const voice = useLiveVoiceStore((store) => store.voice);
+  const sound: Record<LiveVoiceVoice, string> = {
+    Zephyr: gt({ context: "how a voice sounds" })`Bright`,
+    Puck: gt({ context: "how a voice sounds" })`Upbeat`,
+    Charon: gt({ context: "how a voice sounds" })`Informative`,
+    Kore: gt({ context: "how a voice sounds" })`Firm`,
+    Aoede: gt({ context: "how a voice sounds" })`Breezy`,
+    Algenib: gt({ context: "how a voice sounds" })`Gravelly`,
+    Achernar: gt({ context: "how a voice sounds" })`Soft`,
+    Sulafat: gt({ context: "how a voice sounds" })`Warm`,
+  };
+  return (
+    <Menu>
+      <SharedTooltipTrigger
+        render={
+          <MenuTrigger
+            render={<Button size="icon-micro" variant="ghost-muted" />}
+            aria-label={gt`Change the voice`}
+          />
+        }
+        label={gt`Change the voice`}
+      >
+        <SpeechIcon />
+      </SharedTooltipTrigger>
+      <MenuPopup side="bottom" align="end" className="min-w-44">
+        <MenuGroup>
+          <MenuGroupLabel>
+            <T context="heading of the list of voices the agent can speak in">Voice</T>
+          </MenuGroupLabel>
+          <MenuRadioGroup
+            value={voice}
+            onValueChange={(value) => {
+              const chosen = LIVE_VOICE_VOICES.find((candidate) => candidate === value);
+              if (chosen !== undefined) chooseLiveVoice(chosen);
+            }}
+          >
+            {LIVE_VOICE_VOICES.map((name) => (
+              <MenuRadioItem key={name} value={name} closeOnClick>
+                <span className="flex items-baseline gap-3">
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{sound[name]}</span>
+                </span>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 /** The voice's state and its last words, with mute and stop beside them. */
 function VoiceRow(props: {
   readonly phase: LiveVoicePhase;
@@ -199,6 +265,7 @@ function VoiceRow(props: {
           )}
         />
         <span className="min-w-0 flex-1 truncate text-sidebar-foreground">{state}</span>
+        <VoiceMenu />
         <StripAction
           label={props.muted ? gt`Unmute the microphone` : gt`Mute the microphone`}
           hint={

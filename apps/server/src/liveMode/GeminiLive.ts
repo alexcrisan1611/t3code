@@ -90,6 +90,8 @@ export const connect = Effect.fn("GeminiLive.connect")(function* (input: {
   readonly key: Redacted.Redacted<string>;
   readonly instruction: string;
   readonly functions: ReadonlyArray<GeminiLiveFunction>;
+  /** One of the model's voice names. A resumed session keeps the voice it began with. */
+  readonly voice: string;
   readonly resumeHandle: string | undefined;
 }) {
   const socket = yield* Socket.makeWebSocket(ENDPOINT, {
@@ -123,6 +125,7 @@ export const connect = Effect.fn("GeminiLive.connect")(function* (input: {
         responseModalities: ["AUDIO"],
         // The fastest setting: a voice that answers late feels broken.
         thinkingConfig: { thinkingLevel: "MINIMAL" },
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: input.voice } } },
       },
       systemInstruction: { parts: [{ text: input.instruction }] },
       tools: [

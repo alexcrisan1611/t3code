@@ -10,6 +10,8 @@ import {
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
+import { SEND_TO_USER_TOOL_NAME, sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -17,11 +19,47 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import type * as LiveMode from "./LiveMode.ts";
 
-/** The model summarises aloud, so it is given the end of a long text, where the outcome is. */
-const clipEnd = (text: string, max: number) =>
-  text.length <= max ? text : `…${text.slice(text.length - max)}`;
 const clipStart = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max)}…`;
+/** A long text keeps its opening and its end, where the outcome is. */
+const clipMiddle = (text: string, max: number) =>
+  text.length <= max
+    ? text
+    : `${text.slice(0, Math.floor(max * 0.6))} […] ${text.slice(text.length - Math.floor(max * 0.4))}`;
+
+/** How far back a thread is read for its recent exchange. */
+const RECENT_MESSAGES = 40;
+/** The id the orchestrator gives the message that records an answer to an agent's question. */
+const ANSWER_MESSAGE_PREFIX = "async-answer:";
+
+/**
+ * The text an agent showed the user in full, which is a tool call and not a message. A call's
+ * output is not always loaded with its record, so the text is then taken from what was sent.
+ */
+const shownToUser = (item: {
+  readonly toolName: string | null;
+  readonly input: unknown;
+  readonly output?: unknown;
+}): string | undefined => {
+  const shown = sentMessageFromToolItem(item);
+  if (shown !== undefined) return shown;
+  if (resolveT3McpToolId(item.toolName) !== SEND_TO_USER_TOOL_NAME) return undefined;
+  const { input } = item;
+  return typeof input === "object" &&
+    input !== null &&
+    "message" in input &&
+    typeof input.message === "string"
+    ? input.message
+    : undefined;
+};
+
+/** One thing said in a thread, as the voice model is told it. */
+interface Said {
+  readonly at: number;
+  readonly from: "user" | "agent";
+  readonly what?: string;
+  readonly text: string;
+}
 
 const PLAN_IMPLEMENTATION_PROMPT_PREFIX = "PLEASE IMPLEMENT THIS PLAN:\n";
 
@@ -102,11 +140,79 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
   });
 
   /**
-   * What the thread is about and what it waits on, short enough to say in a line, and the
-   * approval among it, which the caller records as told to the model.
+   * What was said in the thread lately, oldest first. An agent writes short notes while it
+   * works, so of each run only its last words are kept, next to what the user wrote and what
+   * the agent showed the user. "latest" is the last exchange; "full" reaches further back.
+   */
+  const conversation = Effect.fn("LiveVoiceThreads.conversation")(function* (
+    threadId: ThreadId,
+    read: "latest" | "full",
+  ) {
+    const { messages } = yield* threads.getThreadRecords(threadId, ["messages"], {
+      messageRoles: ["user", "assistant"],
+      recentMessageLimit: RECENT_MESSAGES,
+    });
+    const written = messages.filter((message) => message.text.trim().length > 0);
+    const lastOfRun = new Map<string, string>();
+    for (const message of written) {
+      if (message.role === "assistant" && message.runId !== null) {
+        lastOfRun.set(message.runId, message.id);
+      }
+    }
+    const said: Array<Said> = written
+      .filter(
+        (message) =>
+          message.role === "user" ||
+          message.runId === null ||
+          lastOfRun.get(message.runId) === message.id,
+      )
+      .map((message) => ({
+        at: DateTime.toEpochMillis(message.createdAt),
+        from: message.role === "user" ? "user" : "agent",
+        ...(message.id.startsWith(ANSWER_MESSAGE_PREFIX)
+          ? { what: "The user's answer to a question the agent asked earlier. It is settled." }
+          : {}),
+        text: message.text.trim(),
+      }));
+    if (read === "full") {
+      // What an agent shows the user in full is a tool call, not a message.
+      const runs = [...new Set(written.flatMap((message) => message.runId ?? []))].slice(-2);
+      const { turnItems } =
+        runs.length === 0
+          ? { turnItems: [] }
+          : yield* threads.getThreadRecords(threadId, ["turnItems"], { turnItemRunIds: runs });
+      for (const item of turnItems) {
+        if (item.type !== "dynamic_tool") continue;
+        const shown = shownToUser(item)?.trim();
+        if (shown === undefined || shown === "") continue;
+        said.push({
+          at: DateTime.toEpochMillis(item.startedAt ?? item.updatedAt),
+          from: "agent",
+          what: "A report the agent showed the user.",
+          text: shown,
+        });
+      }
+      said.sort((left, right) => left.at - right.at);
+    }
+    // The newest entries are kept, as many as fit what the model can take in at once.
+    const [entries, each, total] = read === "full" ? [10, 3_500, 12_000] : [2, 1_500, 3_000];
+    const kept: Array<Omit<Said, "at">> = [];
+    let used = 0;
+    for (const { at: _at, ...entry } of said.toReversed().slice(0, entries)) {
+      const text = clipMiddle(entry.text, each);
+      if (kept.length > 0 && used + text.length > total) break;
+      used += text.length;
+      kept.unshift({ ...entry, text });
+    }
+    return kept;
+  });
+
+  /**
+   * What the thread is about and what it waits on, and the approval among it, which the caller
+   * records as told to the model.
    */
   const describe = Effect.fn("LiveVoiceThreads.describe")(
-    function* (threadId: ThreadId, messages: number) {
+    function* (threadId: ThreadId, read: "latest" | "full") {
       const shell = yield* shellOf(threadId);
       if (shell === null) {
         return { detail: { error: "That thread no longer exists." }, approval: null };
@@ -116,7 +222,7 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
       if (pending !== null) {
         const item = yield* pendingItem(threadId, pending.id);
         if (item?.type === "user_input_request") {
-          detail.questions = item.questions.map((question, index) => ({
+          detail.openQuestions = item.questions.map((question, index) => ({
             number: index + 1,
             question: question.question,
             options: question.options.map((option) => option.label),
@@ -133,16 +239,7 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
       if (shell.status === "failed" && shell.lastError != null) {
         detail.error = clipStart(shell.lastError, 500);
       }
-      const records = yield* threads.getThreadRecords(threadId, ["messages"], {
-        messageRoles: ["user", "assistant"],
-        recentMessageLimit: messages,
-      });
-      detail.lastMessages = records.messages
-        .filter((message) => message.text.trim().length > 0)
-        .map((message) => ({
-          from: message.role === "user" ? "user" : "agent",
-          text: clipEnd(message.text.trim(), 1_500),
-        }));
+      detail.conversation = yield* conversation(threadId, read);
       return { detail: detail as LiveVoiceResult, approval };
     },
     Effect.catch((cause) =>

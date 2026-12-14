@@ -2622,18 +2622,40 @@ code {
   color: var(--code-foreground) !important;
 }
 
-/* Live mode's voice: light around the composer. Only opacity animates, so the shadows are
-   painted once and the compositor does the rest. */
+/* Live mode's voice: light around the composer. Blue while it listens, the agent's colour
+   while it speaks. Nothing here is repainted while it moves: the soft shapes are gradients drawn
+   once, and only their transform and opacity change. The level layer follows the loudness of
+   the voice from script (LiveVoiceGlow). */
 .live-voice-glow {
   --live-voice-listen: #4c8dff;
+  --live-voice-reach: 64px;
   position: absolute;
   inset: 0;
   z-index: -1;
+  display: none;
   border-radius: inherit;
+  opacity: 0;
   pointer-events: none;
+  /* Leaving is quicker than arriving: the user already moved on. */
+  transition:
+    opacity 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    display 220ms allow-discrete;
 }
 
-.live-voice-glow > span {
+.live-voice-glow:not([data-phase="off"]) {
+  display: block;
+  opacity: 1;
+  transition-duration: 700ms;
+}
+
+@starting-style {
+  .live-voice-glow:not([data-phase="off"]) {
+    opacity: 0;
+  }
+}
+
+/* The thin line on the card's edge, one per colour, crossfaded. */
+.live-voice-glow-line {
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -2641,67 +2663,256 @@ code {
   transition: opacity 450ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.live-voice-glow-listen {
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--live-voice-listen) 65%, transparent),
-    -14px 0 32px -10px color-mix(in oklab, #38bdf8 60%, transparent),
-    14px 0 32px -10px color-mix(in oklab, #818cf8 60%, transparent),
-    0 0 44px -8px color-mix(in oklab, var(--live-voice-listen) 55%, transparent);
+.live-voice-glow-line[data-tone="listen"] {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--live-voice-listen) 60%, transparent);
 }
 
-.live-voice-glow-speak {
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--live-voice-agent) 70%, transparent),
-    -14px 0 32px -10px color-mix(in oklab, var(--live-voice-agent) 55%, transparent),
-    14px 0 32px -10px
-      color-mix(in oklab, color-mix(in oklab, var(--live-voice-agent), white 30%) 55%, transparent),
-    0 0 48px -6px color-mix(in oklab, var(--live-voice-agent) 60%, transparent);
+.live-voice-glow-line[data-tone="speak"] {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--live-voice-agent) 70%, transparent);
 }
 
-.live-voice-glow[data-phase="connecting"] > .live-voice-glow-listen {
-  opacity: 0.25;
+/* Everything soft lives in a frame around the card with the card itself cut out, so the light
+   stays behind the composer and never tints what is typed in it. */
+.live-voice-glow-ring {
+  position: absolute;
+  inset: calc(-1 * var(--live-voice-reach));
+  padding: var(--live-voice-reach);
+  border-radius: calc(var(--radius-2xl) + var(--live-voice-reach));
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
 }
 
-.live-voice-glow[data-phase="listening"] > .live-voice-glow-listen {
+.live-voice-glow-level {
+  position: absolute;
+  inset: var(--live-voice-reach);
+  border-radius: var(--radius-2xl);
   opacity: 0.5;
-  animation: live-voice-breathe 3.6s ease-in-out infinite alternate;
+  will-change: transform, opacity;
 }
 
-.live-voice-glow[data-phase="hearing"] > .live-voice-glow-listen {
+.live-voice-glow-tone {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 450ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.live-voice-glow-tone[data-tone="listen"] {
+  --live-voice-a: var(--live-voice-listen);
+  --live-voice-b: #38bdf8;
+  --live-voice-c: #818cf8;
+}
+
+.live-voice-glow-tone[data-tone="speak"] {
+  --live-voice-a: var(--live-voice-agent);
+  --live-voice-b: oklch(from var(--live-voice-agent) calc(l + 0.08) c calc(h + 38));
+  --live-voice-c: oklch(from var(--live-voice-agent) l c calc(h - 34));
+}
+
+/* A logo that is black or white by theme has no colour to lend. White is a light on a dark
+   page; black on a light page would be a shadow, so there the agent speaks in warm colours,
+   told apart from the cool ones of listening. */
+.live-voice-glow[data-agent="plain"] {
+  --live-voice-agent: #a78bfa;
+}
+
+.live-voice-glow[data-agent="plain"] .live-voice-glow-tone[data-tone="speak"] {
+  --live-voice-b: #fb7185;
+  --live-voice-c: #fbbf24;
+}
+
+.dark .live-voice-glow[data-agent="plain"] {
+  --live-voice-agent: color-mix(in oklab, white 88%, transparent);
+}
+
+.dark .live-voice-glow[data-agent="plain"] .live-voice-glow-tone[data-tone="speak"] {
+  --live-voice-b: white;
+  --live-voice-c: #c7d2fe;
+}
+
+.live-voice-glow-tone > span {
+  position: absolute;
+}
+
+/* An even glow that hugs the card, under the drifting colour. */
+.live-voice-glow-shade {
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    0 0 26px -4px color-mix(in oklab, var(--live-voice-a) 55%, transparent),
+    0 0 54px -14px color-mix(in oklab, var(--live-voice-a) 45%, transparent);
+}
+
+/* Soft lights centred on the card's edges: half of each is hidden behind the card. */
+.live-voice-glow-blob {
+  will-change: transform;
+  animation-timing-function: cubic-bezier(0.645, 0.045, 0.355, 1);
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-play-state: paused;
+}
+
+.live-voice-glow-blob[data-edge="top"] {
+  top: -48px;
+  left: 4%;
+  width: 56%;
+  height: 96px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--live-voice-b) 80%, transparent),
+    transparent
+  );
+  animation-name: live-voice-drift-forth;
+  animation-duration: 13s;
+}
+
+.live-voice-glow-blob[data-edge="bottom"] {
+  right: 4%;
+  bottom: -48px;
+  width: 56%;
+  height: 96px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--live-voice-c) 80%, transparent),
+    transparent
+  );
+  animation-name: live-voice-drift-back;
+  animation-duration: 17s;
+}
+
+.live-voice-glow-blob[data-edge="start"] {
+  top: -10%;
+  left: -44px;
+  width: 88px;
+  height: 120%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--live-voice-c) 70%, transparent),
+    transparent
+  );
+  animation-name: live-voice-swell;
+  animation-duration: 7s;
+}
+
+.live-voice-glow-blob[data-edge="end"] {
+  top: -10%;
+  right: -44px;
+  width: 88px;
+  height: 120%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--live-voice-b) 70%, transparent),
+    transparent
+  );
+  animation-name: live-voice-swell;
+  animation-duration: 9s;
+  animation-delay: -4s;
+}
+
+/* The agent's light moves about twice as fast as the listening one: it is the one talking. */
+.live-voice-glow-tone[data-tone="speak"] > .live-voice-glow-blob[data-edge="top"] {
+  animation-duration: 5.3s;
+}
+
+.live-voice-glow-tone[data-tone="speak"] > .live-voice-glow-blob[data-edge="bottom"] {
+  animation-duration: 6.7s;
+}
+
+.live-voice-glow-tone[data-tone="speak"] > .live-voice-glow-blob[data-edge="start"] {
+  animation-duration: 3.1s;
+}
+
+.live-voice-glow-tone[data-tone="speak"] > .live-voice-glow-blob[data-edge="end"] {
+  animation-duration: 3.9s;
+}
+
+/* One colour shows at a time, and only the one that shows keeps moving. */
+.live-voice-glow:is(
+    [data-phase="connecting"],
+    [data-phase="listening"],
+    [data-phase="hearing"],
+    [data-phase="muted"]
+  )
+  :is(.live-voice-glow-line, .live-voice-glow-tone)[data-tone="listen"],
+.live-voice-glow[data-phase="speaking"]
+  :is(.live-voice-glow-line, .live-voice-glow-tone)[data-tone="speak"] {
   opacity: 1;
 }
 
-.live-voice-glow[data-phase="speaking"] > .live-voice-glow-speak {
-  opacity: 0.9;
-  animation: live-voice-speak 1.5s ease-in-out infinite alternate;
+.live-voice-glow:is([data-phase="listening"], [data-phase="hearing"])
+  .live-voice-glow-tone[data-tone="listen"]
+  > .live-voice-glow-blob,
+.live-voice-glow[data-phase="speaking"]
+  .live-voice-glow-tone[data-tone="speak"]
+  > .live-voice-glow-blob {
+  animation-play-state: running;
 }
 
-.live-voice-glow[data-phase="muted"] > .live-voice-glow-listen {
-  opacity: 0.18;
+.live-voice-glow[data-phase="muted"] .live-voice-glow-tone[data-tone="listen"] {
   filter: saturate(0.25);
 }
 
-@keyframes live-voice-breathe {
+.live-voice-glow[data-phase="muted"] .live-voice-glow-line[data-tone="listen"] {
+  opacity: 0.35;
+}
+
+/* How bright each state is when script does not drive the level (reduced motion). */
+.live-voice-glow[data-phase="connecting"] .live-voice-glow-level {
+  opacity: 0.3;
+}
+
+.live-voice-glow[data-phase="hearing"] .live-voice-glow-level,
+.live-voice-glow[data-phase="speaking"] .live-voice-glow-level {
+  opacity: 0.85;
+}
+
+.live-voice-glow[data-phase="muted"] .live-voice-glow-level {
+  opacity: 0.2;
+}
+
+@keyframes live-voice-drift-forth {
   from {
-    opacity: 0.32;
+    transform: translateX(-22%) scale(0.92, 0.88);
   }
   to {
-    opacity: 0.62;
+    transform: translateX(64%) scale(1.12, 1.16);
   }
 }
 
-@keyframes live-voice-speak {
+@keyframes live-voice-drift-back {
   from {
-    opacity: 0.6;
+    transform: translateX(22%) scale(1.1, 1.14);
   }
   to {
-    opacity: 1;
+    transform: translateX(-64%) scale(0.9, 0.9);
   }
 }
 
+@keyframes live-voice-swell {
+  from {
+    transform: scale(0.8, 0.86);
+  }
+  to {
+    transform: scale(1.2, 1.04);
+  }
+}
+
+/* Reduced motion keeps the colours and their crossfade, which say who is talking, and drops
+   the drift and the pulse. */
 @media (prefers-reduced-motion: reduce) {
-  .live-voice-glow > span {
+  .live-voice-glow-blob {
     animation: none !important;
+  }
+
+  .live-voice-glow-level {
+    transition: opacity 450ms ease;
   }
 }
 

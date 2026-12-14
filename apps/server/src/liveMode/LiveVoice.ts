@@ -7,12 +7,14 @@ import {
   LIVE_VOICE_MAX_CHUNK_BYTES,
   LIVE_VOICE_MAX_COMMAND_BYTES,
   LIVE_VOICE_PATH,
+  LIVE_VOICE_VOICES,
   LiveVoiceCommand,
   type LiveModeImportancePreset,
   type LiveVoiceEndReason,
   type LiveVoiceEvent,
   type LiveVoiceScreen,
   type LiveVoiceThread,
+  type LiveVoiceVoice,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -79,7 +81,7 @@ const FUNCTIONS: ReadonlyArray<GeminiLive.GeminiLiveFunction> = [
   {
     name: "read_thread",
     description:
-      "A thread's latest messages and what it waits on. Use it before answering anything about a thread that you were not told.",
+      "A thread's recent conversation (what the user asked, the agent's replies and the reports it showed) and what it waits on. Use it before answering anything about a thread that you were not told, and when the user asks to hear what a thread says.",
     parameters: onThread(),
   },
   {
@@ -182,7 +184,8 @@ const instruction = (locale: string) =>
     "How you speak:",
     `- Speak the user's language. Until you hear them, use the language of the locale "${locale}". If they speak another language, switch to it and stay with them.`,
     "- One or two short sentences, then stop and listen. No lists, no code, no file paths unless asked.",
-    "- Never read a message aloud in full. Say what it means for the user: what was done, what is asked, what is at stake.",
+    "- By default, do not read messages aloud word for word. Say what they mean for the user: what was done, what is asked, what is at stake.",
+    "- What you are told when a thread comes on screen is only its last exchange. When the user asks you to read a thread or a message out, or wants more detail, always call read_thread first: it returns the recent conversation and the reports the agent showed. Then tell them what was actually written, the newest report or reply first, as fully as they asked. Take a long text a part at a time and ask whether to go on.",
     "- If you did not understand, ask once, briefly.",
     "",
     "What you do:",
@@ -192,6 +195,7 @@ const instruction = (locale: string) =>
     "- An approval or a proposed plan lets an agent act. Say exactly what it would allow and call approve only after the user clearly says yes to that. When the user says no, call deny for an approval, or send their objection with send_message for a plan.",
     "- For next, skip, go to another thread, stop the agent, done with this one, remind me later, or this matters more or less: call the matching function.",
     "- When the user asks about a thread and you were not told the answer, call read_thread. Do not guess.",
+    "- In what you are told about a thread, openQuestions are the only questions still waiting for an answer. Everything in conversation has already happened, including answers the user gave to earlier questions: do not offer those again.",
     "",
     "Lines that start with [screen] come from the app, not from the user. They say what the screen shows now. Act on them; never read them aloud or mention them.",
     "When a [screen] line says nothing is waiting, tell the user everything is clear in a few words and call end_session.",
@@ -240,6 +244,13 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
   let busySince: number | null = null;
   let pendingCalls = 0;
   let rotate = false;
+  let voice: LiveVoiceVoice = LIVE_VOICE_VOICES[0];
+  /**
+   * The user chose another voice. The model keeps a session's voice for as long as the session
+   * lives, resumed or not, so the conversation starts over on a new one.
+   */
+  let voiceChanged = false;
+  let swapped = yield* Deferred.make<void>();
   let endRequested = false;
   /** The thread on screen stopped needing the user: move on once nobody is talking. */
   let released: LiveVoiceThread | null = null;
@@ -280,8 +291,11 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
   const approvalKey = (threadId: ThreadId, approval: LiveVoiceThreads.LiveVoiceApproval) =>
     `${threadId}:${approval.kind === "request" ? approval.requestId : approval.planId}`;
 
-  const brief = Effect.fn("liveVoice.brief")(function* (thread: LiveVoiceThread, messages = 2) {
-    const { detail, approval } = yield* threads.describe(thread.threadId, messages);
+  const brief = Effect.fn("liveVoice.brief")(function* (
+    thread: LiveVoiceThread,
+    read: "latest" | "full" = "latest",
+  ) {
+    const { detail, approval } = yield* threads.describe(thread.threadId, read);
     if (approval !== null) {
       const key = approvalKey(thread.threadId, approval);
       if (!explained.has(key)) explained.set(key, utterances);
@@ -376,7 +390,7 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
         const known = [screen.current, ...screen.upNext].find(
           (thread) => thread?.threadId === threadId,
         );
-        return yield* brief(known ?? { threadId, title: "", project: "", state: "idle" }, 6);
+        return yield* brief(known ?? { threadId, title: "", project: "", state: "idle" }, "full");
       }
       case "send_message":
         return typeof args.text === "string" && args.text.trim() !== ""
@@ -503,6 +517,7 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
       // Forked, so speech and cancellations keep flowing while a thread action runs.
       pendingCalls++;
       yield* call(requested.name, requested.args ?? {}).pipe(
+        Effect.tap(() => Effect.logDebug("live voice function", { name: requested.name })),
         Effect.flatMap((result) =>
           cancelled.delete(requested.id)
             ? Effect.void
@@ -521,7 +536,12 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
     }
   });
 
-  const opening = Effect.fn("liveVoice.opening")(function* () {
+  const opening = Effect.fn("liveVoice.opening")(function* (newVoice: boolean) {
+    if (newVoice) {
+      return screen.current === null
+        ? "[screen] The user just gave you a new voice. Nothing is waiting for the user."
+        : `[screen] The user just gave you a new voice, and the conversation starts over with it. ${encodeJson(yield* screenBrief())}. Do not greet again. Say in one short line what the thread on screen needs.`;
+    }
     // A walk through the queue starts on a thread that needs the user.
     const idle = screen.current === null || NOT_WAITING.has(screen.current.state);
     if (idle && screen.upNext.length > 0) yield* move("next");
@@ -538,11 +558,24 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
     let announced = false;
     while (true) {
       const attempt = yield* Effect.gen(function* () {
+        const swap = yield* Deferred.make<void>();
+        swapped = swap;
+        const newVoice = voiceChanged;
+        if (newVoice) {
+          voiceChanged = false;
+          resumeHandle = undefined;
+          lastSpeaker = null;
+          // What the old session was told about an approval, the new one was not.
+          explained.clear();
+          // Whatever the old voice was still saying is dropped.
+          yield* tell({ type: "interrupted" });
+        }
         const resuming = resumeHandle !== undefined;
         const connection = yield* GeminiLive.connect({
           key,
           instruction: instruction(locale),
           functions: FUNCTIONS,
+          voice,
           resumeHandle,
         });
         upstream = connection;
@@ -561,14 +594,19 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
         }
         // A session that could not be resumed starts over from what the screen shows.
         if (!resuming) {
-          const text = yield* opening();
+          const text = yield* opening(newVoice);
           yield* sendUpstream((connection) => connection.sendText(text));
         }
         for (const message of connection.early) yield* handle(connection, message);
         // The model announces the end of a connection ahead of time; the session moves to a
         // new one between turns.
         while (!(rotate && !speaking && resumeHandle !== undefined)) {
-          for (const message of yield* connection.pull) {
+          const messages = yield* Effect.raceFirst(
+            connection.pull,
+            Deferred.await(swap).pipe(Effect.as(null)),
+          );
+          if (messages === null) break;
+          for (const message of messages) {
             failures = 0;
             yield* handle(connection, message);
           }
@@ -605,7 +643,14 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
     switch (command.type) {
       case "start":
         screen = command.screen;
+        voice = command.voice ?? voice;
         yield* Deferred.succeed(started, { locale: command.locale });
+        return;
+      case "voice":
+        if (command.voice === voice) return;
+        voice = command.voice;
+        voiceChanged = true;
+        yield* Deferred.succeed(swapped, undefined);
         return;
       case "screen": {
         const before = screen.current;

@@ -16,6 +16,7 @@ import {
   LiveVoiceEvent,
   type LiveVoiceScreen,
   type LiveVoiceThread,
+  type LiveVoiceVoice,
 } from "@t3tools/contracts";
 import { encodeSpeechPcm16 } from "@t3tools/shared/speech";
 import * as Option from "effect/Option";
@@ -61,6 +62,8 @@ interface Session {
   ready: boolean;
   hearing: boolean;
   speaking: boolean;
+  /** How loud the microphone was in its latest piece of audio, and when that was. */
+  microphone: { loudness: number; at: number };
   /** The agent is moving the screen, so the move is not also reported as the user's. */
   moving: boolean;
   reportedKey: string | null;
@@ -235,6 +238,7 @@ export async function startLiveVoice(): Promise<void> {
     ready: false,
     hearing: false,
     speaking: false,
+    microphone: { loudness: 0, at: 0 },
     moving: false,
     reportedKey: liveModeCurrentKey(),
   };
@@ -254,6 +258,12 @@ export async function startLiveVoice(): Promise<void> {
     worklet.port.onmessage = ({ data }: MessageEvent<Float32Array | number | "stopped">) => {
       if (!(data instanceof Float32Array) || !current.ready) return;
       if (useLiveVoiceStore.getState().muted) return;
+      let sum = 0;
+      for (const sample of data) sum += sample * sample;
+      current.microphone = {
+        loudness: Math.sqrt(sum / Math.max(1, data.length)),
+        at: performance.now(),
+      };
       if (current.socket?.readyState === WebSocket.OPEN) {
         current.socket.send(encodeSpeechPcm16(data));
       }
@@ -272,7 +282,12 @@ export async function startLiveVoice(): Promise<void> {
     current.socket = socket;
     socket.addEventListener("open", () => {
       current.reportedKey = liveModeCurrentKey();
-      send(current, { type: "start", screen: readScreen(), locale: getActiveLocale() });
+      send(current, {
+        type: "start",
+        screen: readScreen(),
+        locale: getActiveLocale(),
+        voice: useLiveVoiceStore.getState().voice,
+      });
     });
     socket.addEventListener("message", ({ data }: MessageEvent<string | ArrayBuffer>) => {
       if (session !== current) return;
@@ -309,6 +324,33 @@ export function toggleLiveVoiceMute(): void {
   const muted = !useLiveVoiceStore.getState().muted;
   useLiveVoiceStore.getState().set({ muted });
   send(session, { type: "mute", muted });
+}
+
+/** Gives the agent another voice, now if it is talking and from the next session on. */
+export function chooseLiveVoice(voice: LiveVoiceVoice): void {
+  const store = useLiveVoiceStore.getState();
+  if (store.voice === voice) return;
+  store.chooseVoice(voice);
+  if (session !== null) {
+    store.set({ caption: null });
+    send(session, { type: "voice", voice });
+  }
+}
+
+/** Loudness as the eye expects it: quiet speech already shows, and loud speech still has room. */
+const shown = (loudness: number) => Math.min(1, (Math.max(0, loudness - 0.01) / 0.26) ** 0.7);
+
+/** How loud the microphone and the agent's voice are right now, each from 0 to 1. */
+export function readLiveVoiceLevels(): { readonly microphone: number; readonly speaker: number } {
+  const current = session;
+  if (current === null) return { microphone: 0, speaker: 0 };
+  // A microphone that stopped sending (muted, closed) is silent, not stuck at its last level.
+  const fresh = performance.now() - current.microphone.at < 200;
+  return {
+    // A microphone is quieter than the agent's voice, which is recorded at full level.
+    microphone: fresh ? shown(current.microphone.loudness * 1.8) : 0,
+    speaker: shown(current.player.loudness()),
+  };
 }
 
 /** True while the voice hands threads over by speaking, which replaces the countdown. */
