@@ -499,6 +499,7 @@ import {
   HomeWidgetListInput,
   HomeWidgetListResult,
 } from "./homeWidget.ts";
+import { LiveModeChange, LiveModeError, LiveModeUpdate } from "./liveMode.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -706,6 +707,9 @@ export const WS_METHODS = {
   workflowsGetDefinition: "workflows.getDefinition",
   workflowsSaveDefinition: "workflows.saveDefinition",
   workflowsDeleteDefinition: "workflows.deleteDefinition",
+
+  liveModeSubscribe: "liveMode.subscribe",
+  liveModeChange: "liveMode.change",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
@@ -2634,6 +2638,18 @@ const WsWorkflowsDeleteDefinitionRpc = Rpc.make(WS_METHODS.workflowsDeleteDefini
   error: EnvironmentAuthorizationError,
 });
 
+const WsLiveModeSubscribeRpc = Rpc.make(WS_METHODS.liveModeSubscribe, {
+  payload: Schema.Struct({}),
+  success: LiveModeUpdate,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsLiveModeChangeRpc = Rpc.make(WS_METHODS.liveModeChange, {
+  payload: LiveModeChange,
+  error: Schema.Union([LiveModeError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2846,6 +2862,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsGetDefinitionRpc,
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
+  WsLiveModeSubscribeRpc,
+  WsLiveModeChangeRpc,
   WsScheduledTasksSubscribeRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,

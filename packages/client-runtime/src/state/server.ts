@@ -10,11 +10,13 @@ import {
   type DesktopUpdateChannel,
   type EnvironmentId,
   type ProjectId,
+  type LiveModeState,
   SERVER_SETTINGS_DEFAULTS_DIGEST,
   type ServerConfig,
   type ServerFeatureFlags,
   type ServerLifecycleStreamReadyEvent,
   ServerSelfUpdateError,
+  applyLiveModeUpdate,
   applyWorkflowRunsUpdate,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
@@ -1385,6 +1387,20 @@ export function createServerEnvironmentAtoms<R, E>(
         ),
       ),
   });
+  // The whole state first, then one change at a time, folded here into the state they make.
+  const liveMode = createEnvironmentSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:live-mode",
+    subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.liveModeSubscribe>) =>
+      subscribe(WS_METHODS.liveModeSubscribe, input).pipe(
+        Stream.mapAccum(
+          (): LiveModeState | undefined => undefined,
+          (state, update) => {
+            const next = applyLiveModeUpdate(state, update);
+            return [next, [next]] as const;
+          },
+        ),
+      ),
+  });
   const liveWorkflowSnapshot = (environmentId: EnvironmentId) => {
     const live = workflowsLive({ environmentId, input: {} });
     return (get: Atom.AtomContext) => Option.getOrUndefined(AsyncResult.value(get(live)));
@@ -1683,6 +1699,11 @@ export function createServerEnvironmentAtoms<R, E>(
     scheduledTaskWebhookDelivery: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:scheduled-task:webhook-delivery",
       tag: WS_METHODS.scheduledTasksGetWebhookDelivery,
+    }),
+    liveMode,
+    changeLiveMode: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:live-mode:change",
+      tag: WS_METHODS.liveModeChange,
     }),
     workflowsLive,
     workflowsLiveAcross,

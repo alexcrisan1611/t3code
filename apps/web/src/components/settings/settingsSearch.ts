@@ -592,6 +592,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta popout pop out detach floating standalone thread window")],
     desktopOnly: true,
   },
+  {
+    id: "live-mode",
+    title: msg("Live mode"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta live mode queue up next importance priority rate threads advance")],
+    primaryEnvironmentOnly: true,
+  },
 
   {
     id: "open-threads-at-last-user-message",

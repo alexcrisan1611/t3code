@@ -508,6 +508,10 @@
       "types": "./src/state/threadInbox.ts",
       "default": "./src/state/threadInbox.ts"
     },
+    "./state/live-queue": {
+      "types": "./src/state/liveQueue.ts",
+      "default": "./src/state/liveQueue.ts"
+    },
     "./state/workspace": {
       "types": "./src/state/workspace.ts",
       "default": "./src/state/workspace.ts"

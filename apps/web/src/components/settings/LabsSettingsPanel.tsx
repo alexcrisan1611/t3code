@@ -42,6 +42,7 @@ import {
 } from "./useScopedSettings";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
+import { LiveModeLabsRow } from "~/liveMode/LiveModeLabsRow";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
 
 /** Features still settling in. */
@@ -132,6 +133,7 @@ function LabsSettings() {
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
         <AgentFeedbackRow />
+        <LiveModeLabsRow />
       </SettingsSection>
     </SettingsPageContainer>
   );

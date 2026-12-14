@@ -273,6 +273,7 @@ import {
 } from "./CommandPaletteThreadItems";
 import { useCommandPaletteSettingsItems } from "./CommandPaletteSettingsItems";
 import { useCommandPaletteThemeItems } from "./CommandPaletteThemeItems";
+import { useLiveModePaletteItems } from "../liveMode/useLiveModePaletteItems";
 import {
   PORT_FORWARD_GROUP_PREFIX,
   useCommandPalettePortForwardItem,
@@ -954,6 +955,10 @@ function OpenCommandPaletteDialog(props: {
   const currentThreadActionItems = useCommandPaletteThreadActions({
     threadRef: activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
     projectCwd: currentProjectCwd,
+  });
+  const liveModeItems = useLiveModePaletteItems({
+    thread: activeThread ?? null,
+    project: currentProject ?? null,
   });
   const currentProjectCwdForBrowse =
     workspaceFolder === null &&
@@ -1974,6 +1979,7 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(changeAppearanceItem);
 
   actionItems.push(themeEditorItem);
+  actionItems.push(...liveModeItems);
 
   if (boringSidebarEnabled !== null) {
     actionItems.push({
