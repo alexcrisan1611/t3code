@@ -23575,5 +23575,15 @@
   "10f6c3a726d46153": "Rösten är inte konfigurerad på den här servern.",
   "5d59fc8ab602796c": "Starta servern med en Gemini API-nyckel för att gå igenom kön med rösten.",
   "099dc6fe6a210b45": "Rösten tappade anslutningen och stoppades.",
-  "83bf0619471181d5": "Det gick inte att starta rösten. Kontrollera mikrofonen."
+  "83bf0619471181d5": "Det gick inte att starta rösten. Kontrollera mikrofonen.",
+  "e8275ffc48564466": "Ljus",
+  "cbc1d7aef262c0d6": "Pigg",
+  "9a7737bb8ad2f756": "Saklig",
+  "ec4615d7edb0f64d": "Bestämd",
+  "3355f04a86d41c9e": "Luftig",
+  "98983ad6ec808828": "Skrovlig",
+  "0843893203bf901d": "Mjuk",
+  "b3a4b1be0c00a23b": "Varm",
+  "851faa487202458e": "Byt röst",
+  "cf3f8b77e265c7b2": "Röst"
 }

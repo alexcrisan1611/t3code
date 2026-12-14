@@ -23738,5 +23738,15 @@
   "10f6c3a726d46153": "La voz no está configurada en este servidor.",
   "5d59fc8ab602796c": "Inicia el servidor con una clave de API de Gemini para recorrer la cola hablando.",
   "099dc6fe6a210b45": "La voz perdió la conexión y se detuvo.",
-  "83bf0619471181d5": "No se pudo iniciar la voz. Revisa el micrófono."
+  "83bf0619471181d5": "No se pudo iniciar la voz. Revisa el micrófono.",
+  "e8275ffc48564466": "Brillante",
+  "cbc1d7aef262c0d6": "Animada",
+  "9a7737bb8ad2f756": "Informativa",
+  "ec4615d7edb0f64d": "Firme",
+  "3355f04a86d41c9e": "Ligera",
+  "98983ad6ec808828": "Áspera",
+  "0843893203bf901d": "Suave",
+  "b3a4b1be0c00a23b": "Cálida",
+  "851faa487202458e": "Cambiar la voz",
+  "cf3f8b77e265c7b2": "Voz"
 }

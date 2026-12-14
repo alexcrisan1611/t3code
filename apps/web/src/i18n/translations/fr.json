@@ -23846,5 +23846,15 @@
   "10f6c3a726d46153": "La voix n’est pas configurée sur ce serveur.",
   "5d59fc8ab602796c": "Démarrez le serveur avec une clé d’API Gemini pour parcourir la file à la voix.",
   "099dc6fe6a210b45": "La voix a perdu sa connexion et s’est arrêtée.",
-  "83bf0619471181d5": "Impossible de démarrer la voix. Vérifiez le micro."
+  "83bf0619471181d5": "Impossible de démarrer la voix. Vérifiez le micro.",
+  "e8275ffc48564466": "Claire",
+  "cbc1d7aef262c0d6": "Enjouée",
+  "9a7737bb8ad2f756": "Informative",
+  "ec4615d7edb0f64d": "Ferme",
+  "3355f04a86d41c9e": "Légère",
+  "98983ad6ec808828": "Rocailleuse",
+  "0843893203bf901d": "Douce",
+  "b3a4b1be0c00a23b": "Chaleureuse",
+  "851faa487202458e": "Changer de voix",
+  "cf3f8b77e265c7b2": "Voix"
 }

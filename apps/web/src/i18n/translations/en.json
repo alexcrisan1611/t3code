@@ -23434,5 +23434,15 @@
   "10f6c3a726d46153": "Voice is not set up on this server.",
   "5d59fc8ab602796c": "Start the server with a Gemini API key to talk through the queue.",
   "099dc6fe6a210b45": "Voice lost its connection and stopped.",
-  "83bf0619471181d5": "Couldn't start voice. Check the microphone."
+  "83bf0619471181d5": "Couldn't start voice. Check the microphone.",
+  "e8275ffc48564466": "Bright",
+  "cbc1d7aef262c0d6": "Upbeat",
+  "9a7737bb8ad2f756": "Informative",
+  "ec4615d7edb0f64d": "Firm",
+  "3355f04a86d41c9e": "Breezy",
+  "98983ad6ec808828": "Gravelly",
+  "0843893203bf901d": "Soft",
+  "b3a4b1be0c00a23b": "Warm",
+  "851faa487202458e": "Change the voice",
+  "cf3f8b77e265c7b2": "Voice"
 }

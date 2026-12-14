@@ -25441,5 +25441,15 @@
   "10f6c3a726d46153": "Głos nie jest skonfigurowany na tym serwerze.",
   "5d59fc8ab602796c": "Uruchom serwer z kluczem API Gemini, aby przejść przez kolejkę głosowo.",
   "099dc6fe6a210b45": "Głos utracił połączenie i został zatrzymany.",
-  "83bf0619471181d5": "Nie udało się uruchomić głosu. Sprawdź mikrofon."
+  "83bf0619471181d5": "Nie udało się uruchomić głosu. Sprawdź mikrofon.",
+  "e8275ffc48564466": "Jasny",
+  "cbc1d7aef262c0d6": "Pogodny",
+  "9a7737bb8ad2f756": "Rzeczowy",
+  "ec4615d7edb0f64d": "Stanowczy",
+  "3355f04a86d41c9e": "Lekki",
+  "98983ad6ec808828": "Chropowaty",
+  "0843893203bf901d": "Miękki",
+  "b3a4b1be0c00a23b": "Ciepły",
+  "851faa487202458e": "Zmień głos",
+  "cf3f8b77e265c7b2": "Głos"
 }
