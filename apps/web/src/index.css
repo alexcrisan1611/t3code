@@ -2624,8 +2624,8 @@ code {
 
 /* Live mode's voice: light around the composer. Blue while it listens, the agent's colour
    while it speaks. Nothing here is repainted while it moves: the soft shapes are gradients drawn
-   once, and only their transform and opacity change. The level layer follows the loudness of
-   the voice from script (LiveVoiceGlow). */
+   once, and only their transform, scale and opacity change. Script sets how bright the level
+   layer is and how far its lights reach from the loudness of the voice (LiveVoiceGlow). */
 .live-voice-glow {
   --live-voice-listen: #4c8dff;
   --live-voice-reach: 64px;
@@ -2693,7 +2693,7 @@ code {
   inset: var(--live-voice-reach);
   border-radius: var(--radius-2xl);
   opacity: 0.5;
-  will-change: transform, opacity;
+  will-change: opacity;
 }
 
 .live-voice-glow-tone {
@@ -2729,7 +2729,7 @@ code {
 }
 
 .dark .live-voice-glow[data-agent="plain"] {
-  --live-voice-agent: color-mix(in oklab, white 88%, transparent);
+  --live-voice-agent: color-mix(in oklab, white 72%, transparent);
 }
 
 .dark .live-voice-glow[data-agent="plain"] .live-voice-glow-tone[data-tone="speak"] {
@@ -2750,9 +2750,11 @@ code {
     0 0 54px -14px color-mix(in oklab, var(--live-voice-a) 45%, transparent);
 }
 
-/* Soft lights centred on the card's edges: half of each is hidden behind the card. */
+/* Soft lights centred on the card's edges: half of each is hidden behind the card. A voice
+   makes them reach further out, from the edge they sit on, so the light stays on the card. */
 .live-voice-glow-blob {
-  will-change: transform;
+  scale: 1 calc(1 + var(--live-voice-swell, 0) * 0.12);
+  will-change: transform, scale;
   animation-timing-function: cubic-bezier(0.645, 0.045, 0.355, 1);
   animation-iteration-count: infinite;
   animation-direction: alternate;
@@ -2788,6 +2790,7 @@ code {
 }
 
 .live-voice-glow-blob[data-edge="start"] {
+  scale: calc(1 + var(--live-voice-swell, 0) * 0.12) 1;
   top: -10%;
   left: -44px;
   width: 88px;
@@ -2802,6 +2805,7 @@ code {
 }
 
 .live-voice-glow-blob[data-edge="end"] {
+  scale: calc(1 + var(--live-voice-swell, 0) * 0.12) 1;
   top: -10%;
   right: -44px;
   width: 88px;

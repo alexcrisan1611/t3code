@@ -17,8 +17,9 @@ const REST: Record<LiveVoicePhase | "muted", number> = {
 };
 
 /**
- * Makes the light follow the voice: brighter and a little taller with every syllable. It writes
- * transform and opacity straight to one element, so nothing is laid out or painted again.
+ * Makes the light follow the voice: a little brighter and a little further out while someone
+ * talks. The light never leaves the card's edge: its brightness changes, and the soft lights
+ * on the edges grow from where they sit (see `--live-voice-swell` in the styles).
  */
 function followVoice(node: HTMLDivElement) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -26,14 +27,17 @@ function followVoice(node: HTMLDivElement) {
   let last = performance.now();
   let level = 0;
   let glow = REST.connecting;
+  const rest = () => {
+    node.style.opacity = "";
+    node.style.removeProperty("--live-voice-swell");
+  };
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
     const elapsed = Math.min(64, now - last);
     last = now;
     const { phase, muted } = useLiveVoiceStore.getState();
     if (reduced.matches || phase === null) {
-      node.style.opacity = "";
-      node.style.transform = "";
+      rest();
       return;
     }
     const levels = readLiveVoiceLevels();
@@ -44,18 +48,17 @@ function followVoice(node: HTMLDivElement) {
           ? levels.speaker
           : // While nobody talks the microphone still shows, faintly, that it is open.
             levels.microphone * (phase === "hearing" ? 1 : 0.35);
-    // Up fast and down slowly, like a level meter: syllables read as pulses, not as flicker.
-    level += (heard - level) * (1 - Math.exp(-elapsed / (heard > level ? 45 : 260)));
-    const rest = REST[muted ? "muted" : phase];
-    glow += (rest + (1 - rest) * level - glow) * (1 - Math.exp(-elapsed / 140));
+    // Slow enough to follow a phrase and not each syllable, which would flicker.
+    level += (heard - level) * (1 - Math.exp(-elapsed / (heard > level ? 160 : 520)));
+    const base = REST[muted ? "muted" : phase];
+    glow += (base + (1 - base) * 0.7 * level - glow) * (1 - Math.exp(-elapsed / 200));
     node.style.opacity = glow.toFixed(3);
-    node.style.transform = `scale(${(1 + 0.008 * level).toFixed(4)}, ${(1 + 0.14 * level).toFixed(4)})`;
+    node.style.setProperty("--live-voice-swell", level.toFixed(3));
   };
   frame = requestAnimationFrame(tick);
   return () => {
     cancelAnimationFrame(frame);
-    node.style.opacity = "";
-    node.style.transform = "";
+    rest();
   };
 }
 
