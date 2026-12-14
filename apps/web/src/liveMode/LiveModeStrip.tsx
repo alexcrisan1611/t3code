@@ -3,7 +3,16 @@ import { liveQueueAfter, type LiveQueueReason } from "@t3tools/client-runtime/st
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
-import { ArrowRightIcon, ListEndIcon, RadioIcon, XIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  AudioLinesIcon,
+  ListEndIcon,
+  MicIcon,
+  MicOffIcon,
+  RadioIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "../components/ui/button";
@@ -22,6 +31,14 @@ import {
 } from "./liveModeActions";
 import { useLiveQueue } from "./liveModeState";
 import { LIVE_MODE_COUNTDOWN_MS, useLiveModeStore } from "./liveModeStore";
+import {
+  liveVoiceOn,
+  reportLiveVoiceScreen,
+  startLiveVoice,
+  stopLiveVoice,
+  toggleLiveVoiceMute,
+} from "./liveVoice";
+import { type LiveVoicePhase, useLiveVoiceStore } from "./liveVoiceStore";
 
 const UP_NEXT_COUNT = 3;
 
@@ -147,6 +164,71 @@ function CountdownBar() {
   );
 }
 
+const VOICE_DOT: Record<LiveVoicePhase, string> = {
+  connecting: "bg-sidebar-muted-foreground/60 motion-safe:animate-pulse",
+  listening: "bg-info",
+  hearing: "bg-info ring-2 ring-info/30",
+  speaking: "bg-primary ring-2 ring-primary/30",
+};
+
+/** The voice's state and its last words, with mute and stop beside them. */
+function VoiceRow(props: {
+  readonly phase: LiveVoicePhase;
+  readonly muted: boolean;
+  readonly caption: string | null;
+  readonly fromUser: boolean;
+}) {
+  const gt = useGT();
+  const state = props.muted
+    ? gt({ context: "voice state: the microphone is off" })`Muted`
+    : props.phase === "connecting"
+      ? gt({ context: "voice state" })`Connecting…`
+      : props.phase === "hearing"
+        ? gt({ context: "voice state: the user is speaking" })`Hearing you`
+        : props.phase === "speaking"
+          ? gt({ context: "voice state: the agent is speaking" })`Speaking`
+          : gt({ context: "voice state: waiting for the user to speak" })`Listening`;
+  return (
+    <div role="status" className="mb-1 rounded-md bg-sidebar-row-active ps-2 pe-0.5 text-xs">
+      <div className="flex h-7 items-center gap-1.5">
+        <span
+          aria-hidden
+          className={cn(
+            "size-1.5 shrink-0 rounded-full transition-[background-color,box-shadow] duration-200",
+            props.muted ? "bg-sidebar-muted-foreground/50" : VOICE_DOT[props.phase],
+          )}
+        />
+        <span className="min-w-0 flex-1 truncate text-sidebar-foreground">{state}</span>
+        <StripAction
+          label={props.muted ? gt`Unmute the microphone` : gt`Mute the microphone`}
+          hint={
+            props.muted
+              ? gt`Unmute (${{ shortcut: liveModeShortcutLabel("mute") }})`
+              : gt`Mute (${{ shortcut: liveModeShortcutLabel("mute") }})`
+          }
+          onClick={toggleLiveVoiceMute}
+        >
+          {props.muted ? <MicOffIcon /> : <MicIcon />}
+        </StripAction>
+        <StripAction label={gt`Stop voice`} hint={gt`Stop voice`} onClick={stopLiveVoice}>
+          <SquareIcon />
+        </StripAction>
+      </div>
+      {/* Three lines are held from the start, so the queue below does not jump as words arrive. */}
+      <p
+        className={cn(
+          "line-clamp-3 h-12 pe-1.5 text-2xs leading-4 text-pretty",
+          props.caption === null || props.fromUser
+            ? "text-sidebar-muted-foreground"
+            : "text-sidebar-foreground/85",
+        )}
+      >
+        {props.caption ?? <T>Say “next” or “skip”, or just answer the thread.</T>}
+      </p>
+    </div>
+  );
+}
+
 /**
  * The "Up next" strip above the thread list. With the Labs switch on it offers to start live
  * mode; while this device walks the queue it lists the thread on screen and the three after it,
@@ -177,19 +259,32 @@ export function LiveModeStrip(props: {
   );
 
   // The queue moves on only when it sees the thread on screen stop needing the user: opening a
-  // thread that is already working never starts a countdown.
-  const seen = useRef({ key: currentKey, inQueue });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts or cancels the module-level advance timer when the open thread enters or leaves the queue
+  // thread that is already working never starts a countdown. With the voice on, the agent is
+  // told instead, and hands the thread over by speaking.
+  const order = queue.map((entry) => `${entry.key}:${entry.reason}`).join("|");
+  const seen = useRef({ key: currentKey, inQueue, order });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts or cancels the module-level advance timer, or tells the voice session, when the open thread enters or leaves the queue
   useEffect(() => {
     const before = seen.current;
-    seen.current = { key: currentKey, inQueue };
+    seen.current = { key: currentKey, inQueue, order };
     if (!active || currentKey === null || before.key !== currentKey) {
       cancelLiveModeCountdown();
+      if (active && before.key !== currentKey) reportLiveVoiceScreen("navigated");
       return;
     }
-    if (before.inQueue && !inQueue) startLiveModeCountdown(currentKey);
-    else if (!before.inQueue && inQueue) cancelLiveModeCountdown();
-  }, [active, currentKey, inQueue]);
+    if (before.inQueue && !inQueue) {
+      if (liveVoiceOn()) reportLiveVoiceScreen("released");
+      else startLiveModeCountdown(currentKey);
+    } else {
+      if (!before.inQueue && inQueue) cancelLiveModeCountdown();
+      if (before.order !== order) reportLiveVoiceScreen("queue");
+    }
+  }, [active, currentKey, inQueue, order]);
+
+  const voicePhase = useLiveVoiceStore((store) => store.phase);
+  const voiceMuted = useLiveVoiceStore((store) => store.muted);
+  const voiceCaption = useLiveVoiceStore((store) => store.caption);
+  const askingConsent = useLiveVoiceStore((store) => store.askingConsent);
 
   if (!available) return null;
 
@@ -224,6 +319,15 @@ export function LiveModeStrip(props: {
           <span className="min-w-0 flex-1 truncate text-2xs font-medium tracking-wide text-sidebar-muted-foreground uppercase">
             <T>Up next</T>
           </span>
+          {voicePhase === null ? (
+            <StripAction
+              label={gt`Talk through the queue`}
+              hint={gt`Talk through the queue`}
+              onClick={() => void startLiveVoice()}
+            >
+              <AudioLinesIcon />
+            </StripAction>
+          ) : null}
           <StripAction
             label={gt`Go to the next thread`}
             hint={gt`Next (${{ shortcut: liveModeShortcutLabel("next") }})`}
@@ -248,6 +352,42 @@ export function LiveModeStrip(props: {
             <XIcon />
           </StripAction>
         </div>
+        {askingConsent ? (
+          <div className="mb-1 rounded-md bg-sidebar-row-active p-2 text-xs text-sidebar-foreground">
+            <p className="text-pretty">
+              <T>
+                Voice sends what the microphone hears as speech, and parts of the threads it talks
+                about, to Google Gemini.
+              </T>
+            </p>
+            <div className="mt-2 flex justify-end gap-1">
+              <Button
+                size="micro"
+                variant="ghost"
+                onClick={() => useLiveVoiceStore.getState().set({ askingConsent: false })}
+              >
+                <T>Not now</T>
+              </Button>
+              <Button
+                size="micro"
+                onClick={() => {
+                  useLiveVoiceStore.getState().consent();
+                  void startLiveVoice();
+                }}
+              >
+                <T>Turn on voice</T>
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        {voicePhase !== null ? (
+          <VoiceRow
+            phase={voicePhase}
+            muted={voiceMuted}
+            caption={voiceCaption?.text ?? null}
+            fromUser={voiceCaption?.speaker === "user"}
+          />
+        ) : null}
         {currentThread !== null ? (
           <QueueRow
             current

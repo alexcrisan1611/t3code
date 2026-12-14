@@ -15,6 +15,13 @@ interface LiveModeNavigator {
 }
 
 let navigator: LiveModeNavigator | null = null;
+/** Lent by the voice session, which this module cannot import: it imports this one. */
+let muteHandler: (() => void) | null = null;
+
+export function registerLiveModeMuteHandler(handler: () => void): void {
+  muteHandler = handler;
+}
+
 let countdownTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function registerLiveModeNavigator(next: LiveModeNavigator): () => void {
@@ -61,6 +68,16 @@ export function startLiveModeCountdown(fromKey: string): void {
   }, LIVE_MODE_COUNTDOWN_MS);
 }
 
+/** The thread on screen, as a scoped key. Null with no sidebar mounted or no thread open. */
+export function liveModeCurrentKey(): string | null {
+  return navigator?.currentKey() ?? null;
+}
+
+export function liveModeOpen(threadRef: ScopedThreadRef): void {
+  cancelLiveModeCountdown();
+  navigator?.navigate(threadRef);
+}
+
 export function liveModeNext(): void {
   cancelLiveModeCountdown();
   if (navigator === null) return;
@@ -82,14 +99,19 @@ function liveModeAvailable(): boolean {
   return appAtomRegistry.get(liveModeStateAtom)?.enabled === true;
 }
 
-/** Starting goes to the top of the queue: that is where a walk through it begins. */
+/** Where a walk through the queue begins. */
+export function liveModeGoToTop(): void {
+  cancelLiveModeCountdown();
+  const top = readLiveQueue()?.[0];
+  if (navigator === null || top === undefined) return;
+  if (top.key !== navigator.currentKey()) navigator.navigate(toRef(top));
+}
+
 export function setLiveModeActive(active: boolean): void {
   cancelLiveModeCountdown();
   if (active && !liveModeAvailable()) return;
   useLiveModeStore.getState().setActive(active);
-  if (!active || navigator === null) return;
-  const top = readLiveQueue()?.[0];
-  if (top !== undefined && top.key !== navigator.currentKey()) navigator.navigate(toRef(top));
+  if (active) liveModeGoToTop();
 }
 
 function toggleLiveMode(): void {
@@ -125,6 +147,7 @@ export const LIVE_MODE_SHORTCUTS = {
   toggle: { code: "KeyL", key: "L" },
   next: { code: "Period", key: "." },
   skip: { code: "Comma", key: "," },
+  mute: { code: "KeyM", key: "M" },
 } as const;
 
 /** How a live-mode shortcut reads on this platform, such as Ctrl+Alt+L. */
@@ -165,7 +188,8 @@ function onKeyDown(event: KeyboardEvent): void {
   event.stopImmediatePropagation();
   if (action === "toggle") toggleLiveMode();
   else if (action === "next") liveModeNext();
-  else liveModeSkip();
+  else if (action === "skip") liveModeSkip();
+  else muteHandler?.();
 }
 
 /**
