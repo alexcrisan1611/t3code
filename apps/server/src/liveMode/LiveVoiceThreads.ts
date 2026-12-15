@@ -53,6 +53,15 @@ const shownToUser = (item: {
     : undefined;
 };
 
+/**
+ * An agent marks the option it would take in the label itself. Aloud that is said once, as a
+ * fact about the option, and the option is still found by the name that was spoken.
+ */
+const RECOMMENDED = /\s*\(recommended\)\s*$/i;
+const spokenLabel = (label: string) => label.replace(RECOMMENDED, "").trim();
+const sameWords = (left: string, right: string) =>
+  spokenLabel(left).toLowerCase() === spokenLabel(right).toLowerCase();
+
 /** One thing said in a thread, as the voice model is told it. */
 interface Said {
   readonly at: number;
@@ -142,7 +151,8 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
   /**
    * What was said in the thread lately, oldest first. An agent writes short notes while it
    * works, so of each run only its last words are kept, next to what the user wrote and what
-   * the agent showed the user. "latest" is the last exchange; "full" reaches further back.
+   * the agent showed the user. "latest" is the last exchange, enough to present the thread;
+   * "full" reaches further back.
    */
   const conversation = Effect.fn("LiveVoiceThreads.conversation")(function* (
     threadId: ThreadId,
@@ -174,9 +184,12 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
           : {}),
         text: message.text.trim(),
       }));
-    if (read === "full") {
-      // What an agent shows the user in full is a tool call, not a message.
-      const runs = [...new Set(written.flatMap((message) => message.runId ?? []))].slice(-2);
+    {
+      // What an agent shows the user in full is a tool call, not a message. It is often the
+      // report a question follows, so even the latest exchange is not complete without it.
+      const runs = [...new Set(written.flatMap((message) => message.runId ?? []))].slice(
+        read === "full" ? -2 : -1,
+      );
       const { turnItems } =
         runs.length === 0
           ? { turnItems: [] }
@@ -195,7 +208,7 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
       said.sort((left, right) => left.at - right.at);
     }
     // The newest entries are kept, as many as fit what the model can take in at once.
-    const [entries, each, total] = read === "full" ? [10, 3_500, 12_000] : [2, 1_500, 3_000];
+    const [entries, each, total] = read === "full" ? [10, 3_500, 12_000] : [3, 2_500, 5_000];
     const kept: Array<Omit<Said, "at">> = [];
     let used = 0;
     for (const { at: _at, ...entry } of said.toReversed().slice(0, entries)) {
@@ -224,8 +237,16 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
         if (item?.type === "user_input_request") {
           detail.openQuestions = item.questions.map((question, index) => ({
             number: index + 1,
+            about: question.header,
             question: question.question,
-            options: question.options.map((option) => option.label),
+            options: question.options.map((option) => ({
+              label: spokenLabel(option.label),
+              ...(RECOMMENDED.test(option.label) ? { recommended: true } : {}),
+              // Some agents repeat the label as its description, which says nothing.
+              ...(option.description.trim() === "" || sameWords(option.description, option.label)
+                ? {}
+                : { means: clipStart(option.description.trim(), 600) }),
+            })),
             ...(question.multiSelect === true ? { severalAllowed: true } : {}),
             ...(question.allowCustomAnswer === false ? { optionsOnly: true } : {}),
           }));
@@ -290,23 +311,31 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
           return { error: "This thread has no open question. Use send_message." };
         }
         const answers: Record<string, string | ReadonlyArray<string>> = {};
+        let dropped = false;
         for (const [index, question] of item.questions.entries()) {
           const mine = given.find((entry) => entry.question === index + 1);
           const picked = (mine?.options ?? []).flatMap((label) => {
-            const option = question.options.find(
-              (option) => option.label.toLowerCase() === label.trim().toLowerCase(),
-            );
-            return option === undefined ? [] : [option.value ?? option.label];
+            const option = question.options.find((option) => sameWords(option.label, label));
+            return option === undefined ? [] : [option];
           });
-          const text =
-            question.allowCustomAnswer === false ? undefined : mine?.text?.trim() || undefined;
-          const value = question.multiSelect
-            ? picked.length > 0
-              ? picked
-              : text
-            : (picked[0] ?? text);
-          if (value !== undefined) answers[question.id] = value;
-          else if (question.required !== false) {
+          const said = mine?.text?.trim() || undefined;
+          const text = question.allowCustomAnswer === false ? undefined : said;
+          if (said !== undefined && text === undefined) dropped = true;
+          const values = picked.map((option) => option.value ?? option.label);
+          // An answer is either options or words. What the user said beyond an option's name
+          // is not lost for that: the answer then goes in words and names what they chose.
+          const worded =
+            text === undefined || picked.length === 0
+              ? text
+              : picked.every((option) =>
+                    text.toLowerCase().includes(spokenLabel(option.label).toLowerCase()),
+                  )
+                ? text
+                : `${picked.map((option) => spokenLabel(option.label)).join(", ")}. ${text}`;
+          const value = worded ?? (question.multiSelect ? values : values[0]);
+          if (value !== undefined && (typeof value === "string" || value.length > 0)) {
+            answers[question.id] = value;
+          } else if (question.required !== false) {
             return {
               error: `Question ${index + 1} still needs an answer${
                 question.allowCustomAnswer === false ? " from its options" : ""
@@ -323,7 +352,15 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
           createdBy: "user",
           creationSource: "web",
         });
-        return { answered: true };
+        return {
+          answered: true,
+          ...(dropped
+            ? {
+                notPassedOn:
+                  "This question takes only its options, so what the user said beyond them did not reach the agent. Tell the user.",
+              }
+            : {}),
+        };
       }),
     );
 

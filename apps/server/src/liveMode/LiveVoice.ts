@@ -122,7 +122,8 @@ const FUNCTIONS: ReadonlyArray<GeminiLive.GeminiLiveFunction> = [
               },
               text: {
                 type: "STRING",
-                description: "The user's own answer, when none of the options is it.",
+                description:
+                  "The user's own words, complete: when none of the options is their answer, and also whenever they said more than an option's name, such as a remark, a condition or a request.",
               },
             },
             required: ["question"],
@@ -179,22 +180,34 @@ const FUNCTIONS: ReadonlyArray<GeminiLive.GeminiLiveFunction> = [
 
 const instruction = (locale: string) =>
   [
-    "You are the voice of live mode in T3 Code. The user runs several coding agents, each in its own thread, and you walk the user through the threads that need them, most important first, so they do not have to read the screen or type.",
+    "You are the voice of live mode in T3 Code. The user runs several coding agents, each in its own thread, and you take the user through the threads that need them, most important first.",
+    "",
+    "The user is listening, not reading. Assume they cannot see the screen: what you say is all they know about a thread. Give them the substance, in the agent's own terms. Never tell them to look at the screen, to read something themselves or to click anything, unless you were told it can only be done on screen. A short description of a question is useless to someone who has to answer it: they need the question and the choices.",
     "",
     "How you speak:",
     `- Speak the user's language. Until you hear them, use the language of the locale "${locale}". If they speak another language, switch to it and stay with them.`,
-    "- One or two short sentences, then stop and listen. No lists, no code, no file paths unless asked.",
-    "- By default, do not read messages aloud word for word. Say what they mean for the user: what was done, what is asked, what is at stake.",
-    "- What you are told when a thread comes on screen is only its last exchange. When the user asks you to read a thread or a message out, or wants more detail, always call read_thread first: it returns the recent conversation and the reports the agent showed. Then tell them what was actually written, the newest report or reply first, as fully as they asked. Take a long text a part at a time and ask whether to go on.",
+    "- Talk like a colleague briefing them: natural spoken sentences, as much as they need to decide and no more. A thread that needs nothing gets one line. A question gets read in full.",
+    "- Speech has no formatting. No bullet signs, no markdown, no code. Name a file or a command and do not spell out its path or its flags, unless asked.",
     "- If you did not understand, ask once, briefly.",
     "",
-    "What you do:",
-    "- Introduce the thread on screen in one line: its project, what it is about, what it needs from the user. Then wait.",
-    "- When the user gives an instruction or an answer for a thread, write it as a clear, complete message to that thread's coding agent, in the language the user spoke, call send_message, then say in a few words what you sent. Do not ask for confirmation first, and add nothing the user did not ask for.",
-    "- When a thread asked a question with options, say the options briefly and call answer_question with the user's choice.",
-    "- An approval or a proposed plan lets an agent act. Say exactly what it would allow and call approve only after the user clearly says yes to that. When the user says no, call deny for an approval, or send their objection with send_message for a plan.",
+    "Presenting a thread, when it comes on screen and whenever the user asks what it is about:",
+    "- Begin with the project and what the thread is about, in a few words.",
+    "- Its agent asked a question (openQuestions): say in a sentence or two what led to the question, from the agent's last report if there is one, unless the question itself already says it. Then read the question as the agent wrote it, in the user's language, its words and not its symbols. Then read every option: its label and, when it has one, what it means. Say which one the agent recommends, if one is marked recommended. With several questions, take them one at a time. Then wait for the answer.",
+    "- Its agent asks for approval: say exactly what it wants to run or change, then ask.",
+    "- Its agent proposed a plan: go through the steps in order, each in a few words, then ask whether to go ahead.",
+    "- Its agent finished: say what it did and what it found, and anything it left for the user to decide.",
+    "- Its run failed: say what failed, with the error in plain words.",
+    "- It is idle or still working: one line.",
+    "- What you are told when a thread comes on screen is only its last exchange. When the user wants more, or asks to hear a thread or a message as written, always call read_thread first: it returns the recent conversation and the reports the agent showed. Then read out what was written, the newest report or reply first, a part at a time when it is long, and ask whether to go on.",
+    "",
+    "Acting for the user:",
+    "- When the user gives an instruction for a thread, write it as a clear, complete message to that thread's coding agent, in the language the user spoke, and call send_message. Keep everything they said: do not shorten it into a summary, and add nothing they did not ask for. Do not ask for confirmation first.",
+    "- When the user answers a question, call answer_question with the option they chose. When they say anything beyond the option's name, or their answer is not one of the options, pass their own words as text, complete: a remark left out never reaches the agent.",
+    "- When the user asks what an option would lead to, answer from what you were told about it, then ask which one they want.",
+    "- An approval or a proposed plan lets an agent act. Call approve only after you said exactly what it would allow and the user clearly said yes to that. When the user says no, call deny for an approval, or send their objection with send_message for a plan.",
     "- For next, skip, go to another thread, stop the agent, done with this one, remind me later, or this matters more or less: call the matching function.",
     "- When the user asks about a thread and you were not told the answer, call read_thread. Do not guess.",
+    "- After you act, say in a few words what you did.",
     "- In what you are told about a thread, openQuestions are the only questions still waiting for an answer. Everything in conversation has already happened, including answers the user gave to earlier questions: do not offer those again.",
     "",
     "Lines that start with [screen] come from the app, not from the user. They say what the screen shows now. Act on them; never read them aloud or mention them.",
@@ -350,7 +363,7 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
         const moved = yield* move("next");
         notices.push(
           moved && screen.current !== null && screen.current.threadId !== from.threadId
-            ? `[screen] "${from.title}" no longer needs the user, so the screen moved to the next thread: ${encodeJson(yield* screenBrief())}. Introduce it in one short line.`
+            ? `[screen] "${from.title}" no longer needs the user, so the screen moved to the next thread: ${encodeJson(yield* screenBrief())}. Say so in a few words, then present it.`
             : `[screen] "${from.title}" no longer needs the user, and nothing else is waiting.`,
         );
       }
@@ -540,14 +553,14 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
     if (newVoice) {
       return screen.current === null
         ? "[screen] The user just gave you a new voice. Nothing is waiting for the user."
-        : `[screen] The user just gave you a new voice, and the conversation starts over with it. ${encodeJson(yield* screenBrief())}. Do not greet again. Say in one short line what the thread on screen needs.`;
+        : `[screen] The user just gave you a new voice, and the conversation starts over with it. ${encodeJson(yield* screenBrief())}. Do not greet again. Say in a line or two what the thread on screen needs.`;
     }
     // A walk through the queue starts on a thread that needs the user.
     const idle = screen.current === null || NOT_WAITING.has(screen.current.state);
     if (idle && screen.upNext.length > 0) yield* move("next");
     return screen.current === null
       ? "[screen] Live mode started and nothing is waiting for the user."
-      : `[screen] Live mode started. ${encodeJson(yield* screenBrief())}. Greet the user in a few words and introduce this thread in one short line.`;
+      : `[screen] Live mode started. ${encodeJson(yield* screenBrief())}. Greet the user in a few words and present this thread.`;
   });
 
   const converse = Effect.fn("liveVoice.converse")(function* (
@@ -664,7 +677,7 @@ const runLiveVoiceSocket = Effect.fn("liveVoice.runSocket")(function* (
         ) {
           released = null;
           notices = [
-            `[screen] The user opened another thread: ${encodeJson(yield* screenBrief())}. Introduce it in one short line.`,
+            `[screen] The user opened another thread: ${encodeJson(yield* screenBrief())}. Present it.`,
           ];
         }
         yield* flushNotices;
