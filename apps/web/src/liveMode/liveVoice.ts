@@ -21,10 +21,9 @@ import {
 import { encodeSpeechPcm16 } from "@t3tools/shared/speech";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { getLocale, getMessages, type M, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
-import { getActiveLocale, m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { chooseRecordingMicrophone } from "../speech/browserMicrophones";
 import workletUrl from "../speech/pcmWorklet.ts?worker&url";
@@ -50,6 +49,17 @@ import { useLiveVoiceStore } from "./liveVoiceStore";
 const decodeEvent = Schema.decodeUnknownOption(Schema.fromJsonString(LiveVoiceEvent));
 /** How long a move the agent asked for may take to show on screen. */
 const MOVE_TIMEOUT_MS = 1_500;
+
+/** An error toast from outside React, in the language on screen. */
+function warn(title: Parameters<M>[0], description?: Parameters<M>[0]): void {
+  void getMessages().then((m) =>
+    toastManager.add({
+      type: "error",
+      title: m(title),
+      ...(description === undefined ? {} : { description: m(description) }),
+    }),
+  );
+}
 
 interface Session {
   readonly abort: AbortController;
@@ -192,16 +202,12 @@ function receive(current: Session, event: LiveVoiceEvent): void {
       return;
     case "ended":
       if (event.reason === "unavailable") {
-        toastManager.add({
-          type: "error",
-          title: m(msg("Voice is not set up on this server.")),
-          description: m(msg("Start the server with a Gemini API key to talk through the queue.")),
-        });
+        warn(
+          msg("Voice is not set up on this server."),
+          msg("Start the server with a Gemini API key to talk through the queue."),
+        );
       } else if (event.reason === "failed") {
-        toastManager.add({
-          type: "error",
-          title: m(msg("Voice lost its connection and stopped.")),
-        });
+        warn(msg("Voice lost its connection and stopped."));
       }
       // The agent's last words are still playing when it says it is done.
       void (event.reason === "all-clear" ? current.player.drained() : Promise.resolve()).then(() =>
@@ -285,7 +291,7 @@ export async function startLiveVoice(): Promise<void> {
       send(current, {
         type: "start",
         screen: readScreen(),
-        locale: getActiveLocale(),
+        locale: getLocale(),
         voice: useLiveVoiceStore.getState().voice,
       });
     });
@@ -306,10 +312,7 @@ export async function startLiveVoice(): Promise<void> {
   } catch {
     if (session !== current) return;
     close(current);
-    toastManager.add({
-      type: "error",
-      title: m(msg("Couldn't start voice. Check the microphone.")),
-    });
+    warn(msg("Couldn't start voice. Check the microphone."));
   }
 }
 

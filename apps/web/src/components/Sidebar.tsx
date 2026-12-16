@@ -1390,7 +1390,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 : []),
               { id: "project-settings", label: gt`Project settings`, icon: "settings" },
               ...(liveProjectRef
-                ? liveModeProjectMenuItems(liveProjectRef.environmentId, liveProjectRef.projectId)
+                ? liveModeProjectMenuItems(
+                    liveProjectRef.environmentId,
+                    liveProjectRef.projectId,
+                    messages,
+                  )
                 : []),
             ],
             position,
@@ -3384,7 +3388,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 },
                 messages,
               ),
-              ...liveModeThreadMenuItems(thread.environmentId, thread.id),
+              ...liveModeThreadMenuItems(thread.environmentId, thread.id, messages),
             ],
             position,
             source,

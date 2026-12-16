@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
-import { m } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 import { changeLiveMode, readLiveModeState } from "./liveModeState";
 
 const PREFIX = "importance:";
@@ -21,13 +21,14 @@ export function isLiveModeMenuAction(value: string | null): value is LiveModeMen
   return value?.startsWith(PREFIX) === true;
 }
 
-function presetLabel(preset: LiveModeImportancePreset): string {
+function presetLabel(m: MessageResolver, preset: LiveModeImportancePreset): string {
   if (preset === "high") return m(msg({ context: "importance level" })`High`);
   if (preset === "low") return m(msg({ context: "importance level" })`Low`);
   return m(msg({ context: "importance level" })`Normal`);
 }
 
 function importanceItem(
+  m: MessageResolver,
   rated: number | undefined,
   clearLabel: string,
 ): ContextMenuItem<LiveModeMenuAction | "importance"> {
@@ -39,7 +40,7 @@ function importanceItem(
     children: [
       ...PRESETS.map((preset) => ({
         id: `${PREFIX}${preset}` as const,
-        label: presetLabel(preset),
+        label: presetLabel(m, preset),
         checked: current === preset,
       })),
       {
@@ -56,19 +57,21 @@ function importanceItem(
 export function liveModeThreadMenuItems(
   environmentId: EnvironmentId,
   threadId: ThreadId,
+  m: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<LiveModeMenuAction | "importance">> {
   const state = readLiveModeState(environmentId);
   if (state === null) return [];
-  return [importanceItem(state.threads[threadId]?.user, m(msg("Let AI decide")))];
+  return [importanceItem(m, state.threads[threadId]?.user, m(msg("Let AI decide")))];
 }
 
 export function liveModeProjectMenuItems(
   environmentId: EnvironmentId,
   projectId: ProjectId,
+  m: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<LiveModeMenuAction | "importance">> {
   const state = readLiveModeState(environmentId);
   if (state === null) return [];
-  return [importanceItem(state.projects[projectId], m(msg("Reset to normal")))];
+  return [importanceItem(m, state.projects[projectId], m(msg("Reset to normal")))];
 }
 
 function chosenImportance(action: LiveModeMenuAction): number | null {

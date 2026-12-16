@@ -10,11 +10,10 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readDelegatedUnderParent, useDelegatedUnderParent } from "../state/entities";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -131,8 +130,9 @@ export function changeLiveMode(change: LiveModeChange): void {
     serverEnvironment.changeLiveMode,
     { environmentId, input: change },
     { label: "live mode change" },
-  ).then((result) => {
+  ).then(async (result) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    const m = await getMessages();
     toastManager.add({ type: "error", title: m(msg("Couldn't save. Try again.")) });
   });
 }
