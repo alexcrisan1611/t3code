@@ -26,6 +26,17 @@ export type LiveQueueReason =
   | "done"
   | "backlog";
 
+/** Every reason, in the order the queue ranks them among equals. */
+export const LIVE_QUEUE_REASONS = [
+  "approval",
+  "input",
+  "request",
+  "plan",
+  "failed",
+  "done",
+  "backlog",
+] as const satisfies ReadonlyArray<LiveQueueReason>;
+
 /** A skip holds until the thread waits on something new, which changes its signature. */
 export interface LiveQueueSkip {
   readonly signature: string;

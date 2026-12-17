@@ -1,5 +1,9 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { liveQueueAfter, type LiveQueueReason } from "@t3tools/client-runtime/state/live-queue";
+import {
+  LIVE_QUEUE_REASONS,
+  liveQueueAfter,
+  type LiveQueueReason,
+} from "@t3tools/client-runtime/state/live-queue";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { LIVE_VOICE_VOICES, type LiveVoiceVoice, type ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
@@ -7,6 +11,7 @@ import {
   ArrowRightIcon,
   AudioLinesIcon,
   ListEndIcon,
+  ListFilterIcon,
   MicIcon,
   MicOffIcon,
   RadioIcon,
@@ -19,11 +24,14 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "../components/ui/button";
 import {
   Menu,
+  MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
+  MenuItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
   MenuTrigger,
 } from "../components/ui/menu";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
@@ -183,6 +191,71 @@ const VOICE_DOT: Record<LiveVoicePhase, string> = {
   speaking: "bg-primary ring-2 ring-primary/30",
 };
 
+/** Which kinds of thread the queue shows. The choice stays on this device. */
+function FilterMenu() {
+  const gt = useGT();
+  const reasonLabel = useReasonLabel();
+  const hidden = useLiveModeStore((store) => store.hidden);
+  const setShown = useLiveModeStore((store) => store.setShown);
+  const showAll = useLiveModeStore((store) => store.showAll);
+  const label =
+    hidden.size === 0
+      ? gt`Filter the queue`
+      : gt`Filter the queue (${{ count: String(hidden.size) }} hidden)`;
+  return (
+    <Menu>
+      <SharedTooltipTrigger
+        render={
+          <MenuTrigger
+            render={
+              <Button size="icon-micro" variant={hidden.size > 0 ? "ghost" : "ghost-muted"} />
+            }
+            aria-label={label}
+          />
+        }
+        label={label}
+      >
+        <span className="relative inline-flex">
+          <ListFilterIcon />
+          {hidden.size > 0 ? (
+            <span
+              aria-hidden
+              className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-primary"
+            />
+          ) : null}
+        </span>
+      </SharedTooltipTrigger>
+      <MenuPopup side="bottom" align="end" className="min-w-44">
+        <MenuGroup>
+          <MenuGroupLabel>
+            <T context="heading of a list of thread states the queue can show">Show</T>
+          </MenuGroupLabel>
+          {LIVE_QUEUE_REASONS.map((reason) => (
+            <MenuCheckboxItem
+              key={reason}
+              checked={!hidden.has(reason)}
+              closeOnClick={false}
+              onCheckedChange={(shown) => setShown(reason, shown)}
+            >
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className={cn("size-1.5 rounded-full bg-current", REASON_TONE[reason])}
+                />
+                <span className="text-foreground">{reasonLabel(reason)}</span>
+              </span>
+            </MenuCheckboxItem>
+          ))}
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuItem disabled={hidden.size === 0} onClick={showAll}>
+          <T context="menu item: show threads in every state">Show all</T>
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 /** Lets the user pick the voice the agent speaks in. The names are the voice model's own. */
 function VoiceMenu() {
   const gt = useGT();
@@ -308,7 +381,7 @@ export function LiveModeStrip(props: {
 }) {
   const gt = useGT();
   const reasonLabel = useReasonLabel();
-  const { available, active, queue } = useLiveQueue();
+  const { available, active, queue, hidden } = useLiveQueue();
   const countdown = useLiveModeStore((store) => store.countdown);
   const currentThread = useQuietThreadShell(active ? props.routeThreadRef : null);
   const currentKey = props.routeThreadRef === null ? null : scopedThreadKey(props.routeThreadRef);
@@ -378,6 +451,7 @@ export function LiveModeStrip(props: {
   const after = liveQueueAfter(queue, currentKey);
   const upNext = after.slice(0, UP_NEXT_COUNT);
   const more = after.length - upNext.length;
+  const hiddenCount = hidden.filter((entry) => entry.key !== currentKey).length;
 
   return (
     <section aria-label={gt`Up next`} className="pb-1">
@@ -386,6 +460,7 @@ export function LiveModeStrip(props: {
           <span className="min-w-0 flex-1 truncate text-2xs font-medium tracking-wide text-sidebar-muted-foreground uppercase">
             <T>Up next</T>
           </span>
+          <FilterMenu />
           {voicePhase === null ? (
             <StripAction
               label={gt`Talk through the queue`}
@@ -487,12 +562,23 @@ export function LiveModeStrip(props: {
         ))}
         {after.length === 0 ? (
           <p className="px-2 py-1.5 text-xs text-sidebar-muted-foreground">
-            <T>All clear. Nothing else is waiting on you.</T>
+            {hiddenCount > 0 ? (
+              <T>Nothing else to show. The filter hides the rest.</T>
+            ) : (
+              <T>All clear. Nothing else is waiting on you.</T>
+            )}
           </p>
         ) : more > 0 ? (
           <p className="px-2 pt-0.5 pb-1 text-2xs text-sidebar-muted-foreground">
             <T>
               and <Var>{more}</Var> more
+            </T>
+          </p>
+        ) : null}
+        {hiddenCount > 0 ? (
+          <p className="px-2 pb-1 text-2xs text-sidebar-muted-foreground">
+            <T>
+              Hidden by the filter: <Var>{hiddenCount}</Var>
             </T>
           </p>
         ) : null}

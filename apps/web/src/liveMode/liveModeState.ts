@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { buildLiveQueue, type LiveQueueEntry } from "@t3tools/client-runtime/state/live-queue";
+import {
+  buildLiveQueue,
+  type LiveQueueEntry,
+  type LiveQueueReason,
+} from "@t3tools/client-runtime/state/live-queue";
 import { isAtomCommandInterrupted, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -24,6 +28,11 @@ import { useLiveModeStore } from "./liveModeStore";
 export type LiveQueue = ReadonlyArray<LiveQueueEntry<EnvironmentThreadShell>>;
 
 const NO_ENTRIES: LiveQueue = Object.freeze([]);
+
+/** The user's filter: the queue, and every move through it, leaves hidden kinds of thread out. */
+function shownOnly(queue: LiveQueue, hidden: ReadonlySet<LiveQueueReason>): LiveQueue {
+  return hidden.size === 0 ? queue : queue.filter((entry) => !hidden.has(entry.reason));
+}
 const NO_THREADS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>(Object.freeze([])).pipe(
   Atom.withLabel("web-live-mode:no-threads"),
 );
@@ -51,6 +60,8 @@ export interface LiveQueueView {
   /** This device is walking the queue. */
   readonly active: boolean;
   readonly queue: LiveQueue;
+  /** Threads in the queue that the user's filter hides. */
+  readonly hidden: LiveQueue;
 }
 
 export function useLiveQueue(): LiveQueueView {
@@ -59,16 +70,22 @@ export function useLiveQueue(): LiveQueueView {
   const available = state?.enabled === true;
   const active = useLiveModeStore((store) => store.active) && available;
   const skipped = useLiveModeStore((store) => store.skipped);
+  const hiddenKinds = useLiveModeStore((store) => store.hidden);
   const threads = useAtomValue(
     active ? environmentThreadShells.quietThreadShellsAtom : NO_THREADS_ATOM,
   );
   const delegatedUnderParent = useDelegatedUnderParent();
   const now = useNowMinute();
-  const queue =
+  const everything =
     active && environmentId !== null && state !== null
       ? buildLiveQueue({ threads, environmentId, state, now, delegatedUnderParent, skipped })
       : NO_ENTRIES;
-  return { available, active, queue };
+  const queue = shownOnly(everything, hiddenKinds);
+  const hidden =
+    queue.length === everything.length
+      ? NO_ENTRIES
+      : everything.filter((entry) => hiddenKinds.has(entry.reason));
+  return { available, active, queue, hidden };
 }
 
 /** The queue as it stands now, for handlers; null while this device is not walking it. */
@@ -78,7 +95,7 @@ export function readLiveQueue(): LiveQueue | null {
   const environmentId = appAtomRegistry.get(primaryEnvironmentIdAtom);
   const state = appAtomRegistry.get(liveModeStateAtom);
   if (environmentId === null || state === null || !state.enabled) return null;
-  return buildLiveQueue({
+  const queue = buildLiveQueue({
     threads: appAtomRegistry.get(environmentThreadShells.visibleThreadShellsAtom),
     environmentId,
     state,
@@ -86,6 +103,7 @@ export function readLiveQueue(): LiveQueue | null {
     delegatedUnderParent: readDelegatedUnderParent(),
     skipped: store.skipped,
   });
+  return shownOnly(queue, store.hidden);
 }
 
 /** How a thread stands apart from the ordinary, which is all a list row marks. */
