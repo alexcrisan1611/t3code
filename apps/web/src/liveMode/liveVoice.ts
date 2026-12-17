@@ -227,9 +227,13 @@ export async function startLiveVoice(): Promise<void> {
   const environmentId = appAtomRegistry.get(primaryEnvironmentIdAtom);
   const prepared = environmentId === null ? null : readPreparedConnection(environmentId);
   if (prepared === null) return;
-  // The walk starts at the top of the queue, as starting live mode does.
-  if (useLiveModeStore.getState().active) liveModeGoToTop();
-  else setLiveModeActive(true);
+  // The walk starts with the open thread when it waits on the user, else at the top of the
+  // queue, as starting live mode does.
+  if (!useLiveModeStore.getState().active) setLiveModeActive(true);
+  else {
+    const key = liveModeCurrentKey();
+    if (!(readLiveQueue() ?? []).some((entry) => entry.key === key)) liveModeGoToTop();
+  }
 
   const current: Session = {
     abort: new AbortController(),

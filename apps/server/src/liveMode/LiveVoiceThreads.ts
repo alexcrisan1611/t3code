@@ -442,6 +442,16 @@ export const make = Effect.fn("LiveVoiceThreads.make")(function* (
     told(
       "settle",
       Effect.gen(function* () {
+        const shell = yield* shellOf(threadId);
+        if (shell === null) return { error: "That thread no longer exists." };
+        if (shell.pendingRuntimeRequest !== null) {
+          return {
+            error:
+              shell.pendingRuntimeRequest.kind === "user_input"
+                ? "It still waits on a question, so it cannot be marked done until the question is answered. Tell the user and ask how to answer it."
+                : "It still waits on an approval, so it cannot be marked done until the user approves or denies it. Tell the user and ask which.",
+          };
+        }
         yield* threads.settleThread({
           threadId,
           commandId: yield* newCommandId,
