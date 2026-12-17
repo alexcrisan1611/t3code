@@ -23,7 +23,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
+import * as FileSystem from "effect/FileSystem";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as Socket from "effect/socket/Socket";
@@ -37,6 +38,8 @@ import { makeSpeechGate } from "./speechGate.ts";
 
 /** The server's own key for the voice model. Read once at start, then removed from the environment so agents it starts do not inherit it. */
 const KEY_VARIABLE = "T3CODE_LIVE_MODE_GEMINI_KEY";
+/** A file that holds the key, which the server reads once and deletes. */
+const KEY_FILE_VARIABLE = "T3CODE_LIVE_MODE_GEMINI_KEY_FILE";
 
 /** The model closes a session after two minutes without a message from us. */
 const KEEPALIVE_AFTER_MS = 45_000;
@@ -222,6 +225,23 @@ const textEncoder = new TextEncoder();
 const forgetKey = () => {
   delete process.env[KEY_VARIABLE];
 };
+
+/**
+ * The voice model's key. A launcher hands it over in a file: a variable stays in the environment
+ * of every process the server started before this runs, agents included. The file goes once read.
+ * The variable itself is still taken, for a server started by hand.
+ */
+const readKey = Effect.gen(function* () {
+  const given = yield* Config.Redacted(KEY_VARIABLE).pipe(Config.option, Effect.orDie);
+  forgetKey();
+  const file = yield* Config.String(KEY_FILE_VARIABLE).pipe(Config.option, Effect.orDie);
+  if (Option.isNone(file)) return given;
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* fs.readFileString(file.value).pipe(Effect.option);
+  yield* fs.remove(file.value).pipe(Effect.ignore);
+  const key = Option.getOrElse(text, () => "").trim();
+  return key === "" ? given : Option.some(Redacted.make(key));
+});
 
 const isPreset = (value: unknown): value is LiveModeImportancePreset =>
   typeof value === "string" && Object.hasOwn(LIVE_MODE_IMPORTANCE_PRESETS, value);
@@ -752,8 +772,7 @@ export const liveVoiceRouteLayer = Layer.unwrap(
       yield* ThreadManagementService.ThreadManagementService,
       liveMode,
     );
-    const key = yield* Config.Redacted(KEY_VARIABLE).pipe(Config.option, Effect.orDie);
-    forgetKey();
+    const key = yield* readKey;
     return HttpRouter.add(
       "GET",
       LIVE_VOICE_PATH,
