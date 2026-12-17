@@ -23444,5 +23444,11 @@
   "0843893203bf901d": "Soft",
   "b3a4b1be0c00a23b": "Warm",
   "851faa487202458e": "Change the voice",
-  "cf3f8b77e265c7b2": "Voice"
+  "cf3f8b77e265c7b2": "Voice",
+  "ba7a694a6aececdd": "Filter the queue",
+  "6e9e14a94a0638f7": ["Filter the queue (", ["count"], " hidden)"],
+  "a4ebcbf6286df33e": "Show",
+  "80887659f54cc39b": "Show all",
+  "b72a8aa55ee07413": ["Hidden by the filter: ", { "i": 1, "v": "v" }],
+  "24e5e5c4e908d9d7": "Nothing else to show. The filter hides the rest."
 }

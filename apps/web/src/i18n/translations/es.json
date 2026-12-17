@@ -23748,5 +23748,11 @@
   "0843893203bf901d": "Suave",
   "b3a4b1be0c00a23b": "Cálida",
   "851faa487202458e": "Cambiar la voz",
-  "cf3f8b77e265c7b2": "Voz"
+  "cf3f8b77e265c7b2": "Voz",
+  "ba7a694a6aececdd": "Filtrar la cola",
+  "6e9e14a94a0638f7": ["Filtrar la cola (", ["count"], " ocultos)"],
+  "a4ebcbf6286df33e": "Mostrar",
+  "80887659f54cc39b": "Mostrar todo",
+  "b72a8aa55ee07413": ["Ocultos por el filtro: ", { "i": 1, "v": "v" }],
+  "24e5e5c4e908d9d7": "No hay nada más que mostrar. El filtro oculta el resto."
 }

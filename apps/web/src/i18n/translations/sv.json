@@ -23585,5 +23585,11 @@
   "0843893203bf901d": "Mjuk",
   "b3a4b1be0c00a23b": "Varm",
   "851faa487202458e": "Byt röst",
-  "cf3f8b77e265c7b2": "Röst"
+  "cf3f8b77e265c7b2": "Röst",
+  "ba7a694a6aececdd": "Filtrera kön",
+  "6e9e14a94a0638f7": ["Filtrera kön (", ["count"], " dolda)"],
+  "a4ebcbf6286df33e": "Visa",
+  "80887659f54cc39b": "Visa alla",
+  "b72a8aa55ee07413": ["Dolda av filtret: ", { "i": 1, "v": "v" }],
+  "24e5e5c4e908d9d7": "Inget mer att visa. Filtret döljer resten."
 }

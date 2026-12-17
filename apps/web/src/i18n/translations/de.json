@@ -23819,5 +23819,11 @@
   "0843893203bf901d": "Sanft",
   "b3a4b1be0c00a23b": "Warm",
   "851faa487202458e": "Stimme wechseln",
-  "cf3f8b77e265c7b2": "Stimme"
+  "cf3f8b77e265c7b2": "Stimme",
+  "ba7a694a6aececdd": "Warteschlange filtern",
+  "6e9e14a94a0638f7": ["Warteschlange filtern (", ["count"], " ausgeblendet)"],
+  "a4ebcbf6286df33e": "Anzeigen",
+  "80887659f54cc39b": "Alle anzeigen",
+  "b72a8aa55ee07413": ["Vom Filter ausgeblendet: ", { "i": 1, "v": "v" }],
+  "24e5e5c4e908d9d7": "Sonst nichts anzuzeigen. Der Filter blendet den Rest aus."
 }

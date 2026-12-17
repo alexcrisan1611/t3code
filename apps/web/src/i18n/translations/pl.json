@@ -25451,5 +25451,11 @@
   "0843893203bf901d": "Miękki",
   "b3a4b1be0c00a23b": "Ciepły",
   "851faa487202458e": "Zmień głos",
-  "cf3f8b77e265c7b2": "Głos"
+  "cf3f8b77e265c7b2": "Głos",
+  "ba7a694a6aececdd": "Filtruj kolejkę",
+  "6e9e14a94a0638f7": ["Filtruj kolejkę (ukryte: ", ["count"], ")"],
+  "a4ebcbf6286df33e": "Pokaż",
+  "80887659f54cc39b": "Pokaż wszystko",
+  "b72a8aa55ee07413": ["Ukryte przez filtr: ", { "i": 1, "v": "v" }],
+  "24e5e5c4e908d9d7": "Nic więcej do pokazania. Resztę ukrywa filtr."
 }
